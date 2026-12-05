@@ -19,8 +19,7 @@ def test_format_alertmanager_preserves_plain_text_message():
 
     [(plain, html)] = format_alertmanager(payload)
 
-    assert plain == "🔥 [CRITICAL] Disk nearly full (since 2026-05-02T00:00:00Z)"
-    assert "2026-05-02T00:00:00Z" in plain
+    assert plain == "🔥 [CRITICAL] Disk nearly full (since 2026-05-02 00:00 UTC)"
     assert "Disk nearly full" in html
     assert "Only 5% left" in html
     assert 'href="https://alerts.example/#/alerts?fingerprint=abc123"' in html
@@ -62,3 +61,55 @@ def test_format_alertmanager_escapes_html_and_href_values():
         "https://alerts.example/?q=&quot; onclick=&quot;alert(1)"
         "/#/alerts?fingerprint=abc&quot; onclick=&quot;alert(4)"
     )
+
+
+def _alert(**overrides):
+    alert = {
+        "status": "firing",
+        "labels": {"alertname": "DiskFull", "severity": "warning"},
+        "annotations": {"summary": "Disk nearly full"},
+        "startsAt": "2026-05-02T03:29:16.601234567Z",
+        "endsAt": "0001-01-01T00:00:00Z",
+        "fingerprint": "abc123",
+    }
+    alert.update(overrides)
+    return alert
+
+
+def test_format_alertmanager_shortens_since_and_converts_to_utc():
+    alert = _alert(startsAt="2026-05-02T05:29:16+02:00")
+
+    [(plain, html)] = format_alertmanager({"alerts": [alert]})
+
+    assert plain.endswith("(since 2026-05-02 03:29 UTC)")
+    assert "Since: 2026-05-02 03:29 UTC" in html
+
+
+def test_format_alertmanager_keeps_unparseable_since_as_is():
+    [(plain, _)] = format_alertmanager({"alerts": [_alert(startsAt="yesterday")]})
+
+    assert plain.endswith("(since yesterday)")
+
+
+def test_format_alertmanager_shows_duration_on_resolved():
+    resolved = _alert(status="resolved", endsAt="2026-05-03T04:41:00Z")
+
+    [(plain, html)] = format_alertmanager({"alerts": [resolved]})
+
+    assert plain.endswith("(since 2026-05-02 03:29 UTC, resolved after 1d 1h 11m)")
+    assert "Resolved after 1d 1h 11m" in html
+
+
+def test_format_alertmanager_resolved_under_a_minute():
+    resolved = _alert(status="resolved", endsAt="2026-05-02T03:29:50Z")
+
+    [(plain, _)] = format_alertmanager({"alerts": [resolved]})
+
+    assert plain.endswith("resolved after <1m)")
+
+
+def test_format_alertmanager_firing_has_no_duration():
+    [(plain, html)] = format_alertmanager({"alerts": [_alert()]})
+
+    assert "resolved" not in plain
+    assert "Resolved" not in html
