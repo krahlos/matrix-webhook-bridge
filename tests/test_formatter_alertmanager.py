@@ -113,3 +113,76 @@ def test_format_alertmanager_firing_has_no_duration():
 
     assert "resolved" not in plain
     assert "Resolved" not in html
+
+
+def _probe(host, **overrides):
+    return _alert(
+        labels={"alertname": "ProbeFailed", "severity": "critical", "instance": host},
+        annotations={"summary": f"Probe for {host} fails", "description": "Two probes failed"},
+        fingerprint=host,
+        **overrides,
+    )
+
+
+def test_format_alertmanager_one_message_per_group():
+    payload = {
+        "externalURL": "https://alerts.example",
+        "alerts": [_probe("a.example.com"), _probe("b.example.com"), _probe("c.example.com")],
+    }
+
+    [(plain, html)] = format_alertmanager(payload)
+
+    assert plain == (
+        "🔥 [CRITICAL] ProbeFailed (3)\n"
+        "- Probe for a.example.com fails\n"
+        "- Probe for b.example.com fails\n"
+        "- Probe for c.example.com fails\n"
+        "(since 2026-05-02 03:29 UTC)"
+    )
+    assert html.count("<li>") == 3
+    assert html.count("Two probes failed") == 1
+    assert html.count("View in Alertmanager") == 1
+    href = "https://alerts.example/#/alerts?filter=%7Balertname%3D%22ProbeFailed%22%7D"
+    assert f'href="{href}"' in html
+
+
+def test_format_alertmanager_splits_firing_and_resolved():
+    payload = {
+        "alerts": [
+            _probe("a.example.com"),
+            _probe("b.example.com", status="resolved", endsAt="2026-05-02T03:45:00Z"),
+            _probe("c.example.com", status="resolved", endsAt="2026-05-02T03:59:00Z"),
+        ]
+    }
+
+    [(firing_plain, _), (resolved_plain, resolved_html)] = format_alertmanager(payload)
+
+    assert firing_plain.startswith("🔥 [CRITICAL] Probe for a.example.com fails")
+    assert resolved_plain.startswith("✅ [CRITICAL] ProbeFailed (2)")
+    assert "Resolved after 29m" in resolved_html
+
+
+def test_format_alertmanager_group_with_mixed_alerts():
+    other = _alert(
+        labels={"alertname": "DiskFull", "severity": "warning"},
+        annotations={"summary": "Disk nearly full", "description": "5% left"},
+    )
+    payload = {"externalURL": "https://alerts.example", "alerts": [_probe("a.example.com"), other]}
+
+    [(plain, html)] = format_alertmanager(payload)
+
+    assert plain.startswith("🔥 [CRITICAL/WARNING] 2 alerts\n")
+    assert "Two probes failed" not in html
+    assert "5% left" not in html
+    assert 'href="https://alerts.example/#/alerts"' in html
+
+
+def test_format_alertmanager_group_escapes_html():
+    evil = _probe("a.example.com")
+    evil["annotations"]["summary"] = '<img src=x onerror="alert(1)">'
+    payload = {"alerts": [evil, _probe("b.example.com")]}
+
+    [(_, html)] = format_alertmanager(payload)
+
+    assert "<img" not in html
+    assert "&lt;img src=x onerror=&quot;alert(1)&quot;&gt;" in html

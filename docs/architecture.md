@@ -42,7 +42,8 @@ The `?service=` query param selects a service-specific formatter. Unknown or mis
 fall back to a generic formatter that uses `body` as plain text and `html` as formatted text.
 
 Each formatter returns a list of `(plain, html)` tuples — one per Matrix message to send.
-Alertmanager, for example, emits one tuple per alert in the payload.
+Alertmanager, for example, emits one tuple for the firing alerts of a payload and one for
+the resolved alerts. A payload is one Alertmanager group.
 
 ### 3. Room resolution
 
