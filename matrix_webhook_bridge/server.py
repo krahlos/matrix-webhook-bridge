@@ -63,14 +63,16 @@ def _pre_flight_check(config: Config) -> None:
             )
 
     if not _VALID_ROOM_ID_RE.match(config.room_id):
-        raise RuntimeError(f"Invalid room_id '{config.room_id}'. Must match ^![^:]+:.+$ format.")
+        raise RuntimeError(
+            f"Invalid room_id '{config.room_id}'. Must match {ROOM_ID_PATTERN} format."
+        )
 
     for svc, rooms in config.service_rooms.items():
         for room_id in rooms:
             if not _VALID_ROOM_ID_RE.match(room_id):
                 raise RuntimeError(
                     f"Invalid room_id '{room_id}' for service '{svc}' in service_rooms. "
-                    f"Must match ^![^:]+:.+$ format."
+                    f"Must match {ROOM_ID_PATTERN} format."
                 )
 
     if not _token_exists(config.default_user):

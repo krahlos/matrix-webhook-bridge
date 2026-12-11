@@ -534,3 +534,54 @@ def test_load_config_empty_file():
             load_config_from_yaml(config_path)
     finally:
         Path(config_path).unlink()
+
+
+V12_ROOM_ID = "!uSeGzXN9Ym0gYZNlQ1zYdoHMjB3ZgbdzlRsrzhYH2Ts"
+
+
+def test_load_config_accepts_room_version_12_ids():
+    """Room version 12 IDs have no server part and are accepted everywhere."""
+    yaml_content = f"""
+matrix:
+  base_url: https://matrix.example.com
+  room_id: "{V12_ROOM_ID}"
+  domain: example.com
+
+server:
+  service_rooms:
+    alertmanager:
+      - "{V12_ROOM_ID}"
+      - "!legacy:example.com"
+"""
+    with tempfile.NamedTemporaryFile(mode="w", suffix=".yml", delete=False) as f:
+        f.write(yaml_content)
+        f.flush()
+        config_path = f.name
+
+    try:
+        config = load_config_from_yaml(config_path)
+        assert config.room_id == V12_ROOM_ID
+        assert config.service_rooms == {"alertmanager": [V12_ROOM_ID, "!legacy:example.com"]}
+    finally:
+        Path(config_path).unlink()
+
+
+@pytest.mark.parametrize("room_id", ["!", "!:example.com", "! room", "room:example.com"])
+def test_load_config_rejects_malformed_room_ids(room_id):
+    """ConfigError raised for room IDs that are malformed in either format."""
+    yaml_content = f"""
+matrix:
+  base_url: https://matrix.example.com
+  room_id: "{room_id}"
+  domain: example.com
+"""
+    with tempfile.NamedTemporaryFile(mode="w", suffix=".yml", delete=False) as f:
+        f.write(yaml_content)
+        f.flush()
+        config_path = f.name
+
+    try:
+        with pytest.raises(ConfigError):
+            load_config_from_yaml(config_path)
+    finally:
+        Path(config_path).unlink()

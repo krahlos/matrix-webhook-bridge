@@ -3,7 +3,9 @@ from dataclasses import dataclass, field
 # Shared with config_loader.py's CONFIG_SCHEMA so the YAML-load-time check and
 # server.py's pre-flight check can't drift apart.
 LOCALPART_PATTERN = r"^[a-z0-9._\-]+$"
-ROOM_ID_PATTERN = r"^![^:]+:.+$"
+# Room version 12 (MSC4291) drops the server part from room IDs: `!<hash>` instead of
+# `!<opaque>:<server>`. Both forms are valid, so the server part is optional.
+ROOM_ID_PATTERN = r"^![^:\s]+(:\S+)?$"
 
 
 @dataclass
