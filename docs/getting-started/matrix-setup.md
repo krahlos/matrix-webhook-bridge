@@ -55,8 +55,10 @@ docker exec <mas_container> mas-cli manage issue-compatibility-token <username>
 
 ## Finding the room ID
 
-The bridge requires a room ID (e.g. `!abc123:matrix.example.com`), not an alias. Use one of
-the following to find it.
+The bridge requires a room ID, not an alias. Rooms before room version 12 have IDs like
+`!abc123:matrix.example.com`. From room version 12 on, the ID has no server part, e.g.
+`!uSeGzXN9Ym0gYZNlQ1zYdoHMjB3ZgbdzlRsrzhYH2Ts`. The bridge accepts both. Use one of the
+following to find it.
 
 If the room has an alias, resolve it without any token via the client API (`#` → `%23`, `:` → `%3A`):
 

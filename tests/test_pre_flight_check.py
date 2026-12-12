@@ -48,3 +48,29 @@ def test_warns_on_misnamed_secret_file(tokens_dir, caplog):
     with caplog.at_level(logging.WARNING, logger="matrix_webhook_bridge.server"):
         _pre_flight_check(_make_config())
     assert any("unexpected.txt" in r.getMessage() for r in caplog.records)
+
+
+def test_accepts_room_version_12_ids(tokens_dir):
+    (tokens_dir / "bridge_as_token.txt").write_text("tok")
+    v12 = "!uSeGzXN9Ym0gYZNlQ1zYdoHMjB3ZgbdzlRsrzhYH2Ts"
+    config = Config(
+        base_url="https://matrix.example.com",
+        room_id=v12,
+        domain="example.com",
+        default_user="bridge",
+        service_rooms={"alertmanager": [v12]},
+    )
+    _pre_flight_check(config)
+
+
+def test_raises_on_malformed_service_room_id(tokens_dir):
+    (tokens_dir / "bridge_as_token.txt").write_text("tok")
+    config = Config(
+        base_url="https://matrix.example.com",
+        room_id="!room:example.com",
+        domain="example.com",
+        default_user="bridge",
+        service_rooms={"alertmanager": ["!:example.com"]},
+    )
+    with pytest.raises(RuntimeError, match="service_rooms"):
+        _pre_flight_check(config)
