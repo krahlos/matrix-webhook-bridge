@@ -51,7 +51,7 @@ def _repo_info(data: dict[str, Any]) -> tuple[str, str]:
 
 
 def _format_push(data: dict[str, Any], repo: str, repo_url: str) -> tuple[str, str]:
-    raw_ref = str(data.get("ref", ""))
+    raw_ref = str(data.get("ref") or "")
     if raw_ref.startswith("refs/heads/"):
         ref_kind, ref_name = "branch", raw_ref.removeprefix("refs/heads/")
     elif raw_ref.startswith("refs/tags/"):
@@ -63,10 +63,14 @@ def _format_push(data: dict[str, Any], repo: str, repo_url: str) -> tuple[str, s
     raw_commits = data.get("commits")
     commits: list[Any] = raw_commits if isinstance(raw_commits, list) else []
     total_commits = data.get("total_commits")
-    if not isinstance(total_commits, int) or total_commits < len(commits):
+    if (
+        isinstance(total_commits, bool)
+        or not isinstance(total_commits, int)
+        or total_commits < len(commits)
+    ):
         total_commits = len(commits)
 
-    after = str(data.get("after", ""))
+    after = str(data.get("after") or "")
     compare_url = _safe_url(data.get("compare_url"))
     if not compare_url and len(commits) == 1 and isinstance(commits[0], dict):
         compare_url = _safe_url(commits[0].get("url"))
@@ -91,8 +95,8 @@ def _format_push(data: dict[str, Any], repo: str, repo_url: str) -> tuple[str, s
     if shown:
         items_html: list[str] = []
         for commit in shown:
-            sha = str(commit.get("id", ""))[:7]
-            msg = _first_line(str(commit.get("message", ""))) or "(no message)"
+            sha = str(commit.get("id") or "")[:7]
+            msg = _first_line(str(commit.get("message") or "")) or "(no message)"
             c_url = _safe_url(commit.get("url"))
             plain_lines.append(f"- {sha} {msg}" if sha else f"- {msg}")
             sha_html = (
@@ -128,7 +132,7 @@ def _format_pull_request(data: dict[str, Any], repo: str, repo_url: str) -> tupl
 
     number = data.get("number") or pr.get("number")
     num_label = f"#{number}" if number is not None else "PR"
-    title = _first_line(str(pr.get("title", ""))) or "(untitled)"
+    title = _first_line(str(pr.get("title") or "")) or "(untitled)"
     pr_url = _safe_url(pr.get("html_url") or pr.get("url"))
     actor = _user_name(data.get("sender")) or _user_name(pr.get("user")) or "someone"
 
@@ -155,7 +159,7 @@ def _format_issue(data: dict[str, Any], repo: str, repo_url: str) -> tuple[str, 
     action = str(data.get("action") or "updated")
     number = issue.get("number") or data.get("number")
     num_label = f"#{number}" if number is not None else ""
-    title = _first_line(str(issue.get("title", ""))) or "(untitled)"
+    title = _first_line(str(issue.get("title") or "")) or "(untitled)"
     issue_url = _safe_url(issue.get("html_url") or issue.get("url"))
     actor = _user_name(data.get("sender")) or _user_name(issue.get("user")) or "someone"
 
@@ -165,7 +169,7 @@ def _format_issue(data: dict[str, Any], repo: str, repo_url: str) -> tuple[str, 
         kind = "PR" if is_pr else "Issue"
         c_actor = _user_name(comment.get("user")) or actor
         c_url = _safe_url(comment.get("html_url") or comment.get("url")) or issue_url
-        snippet = _first_line(str(comment.get("body", "")))
+        snippet = _first_line(str(comment.get("body") or ""))
         ref_text = f"{kind} {num_label}".strip()
         plain = f"💬 [{repo}] {c_actor} commented on {ref_text}: {title}"
         if snippet:

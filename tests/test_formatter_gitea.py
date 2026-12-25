@@ -18,18 +18,18 @@ def test_format_push_with_commits():
     payload = {
         "ref": "refs/heads/main",
         "before": "1111111111111111111111111111111111111111",
-        "after": "abcdef1234567890abcdef1234567890abcdef12",
+        "after": "abcdef1234567890abcdef1234567890abcdef12",  # pragma: allowlist secret
         "compare_url": "https://git.example.org/acme/webapp/compare/1111111...abcdef1",
         "repository": _REPO,
         "pusher": {"login": "alice"},
         "commits": [
             {
-                "id": "abcdef1234567890",
+                "id": "abcdef1234567890",  # pragma: allowlist secret
                 "message": "fix: handle empty body\n\nDetailed body line",
                 "url": "https://git.example.org/acme/webapp/commit/abcdef1234567890",
             },
             {
-                "id": "9876543210fedcba",
+                "id": "9876543210fedcba",  # pragma: allowlist secret
                 "message": "test: add regression case",
                 "url": "https://git.example.org/acme/webapp/commit/9876543210fedcba",
             },
@@ -76,7 +76,7 @@ def test_format_push_truncates_commits_and_uses_total_commits():
 def test_format_push_branch_deletion():
     payload = {
         "ref": "refs/heads/old-feature",
-        "before": "abcdef1234567890abcdef1234567890abcdef12",
+        "before": "abcdef1234567890abcdef1234567890abcdef12",  # pragma: allowlist secret
         "after": "0" * 40,
         "commits": [],
         "repository": _REPO,
@@ -251,3 +251,45 @@ def test_format_gitea_escapes_html_and_rejects_non_http_urls():
     assert 'onclick="alert' not in html
     assert "javascript:" not in html
     assert "&lt;b&gt;XSS&lt;/b&gt;" in html
+
+
+def test_format_gitea_handles_explicit_null_and_bool_fields():
+    [(push_plain, _)] = format_gitea(
+        {
+            "ref": None,
+            "after": None,
+            "total_commits": True,
+            "commits": [{"id": None, "message": None}],
+            "repository": _REPO,
+            "pusher": {"login": "alice"},
+        }
+    )
+    assert "pushed 1 commit to ?" in push_plain
+    assert "- (no message)" in push_plain
+    assert "None" not in push_plain
+    assert "True" not in push_plain
+
+    [(pr_plain, _)] = format_gitea(
+        {
+            "action": "opened",
+            "number": 5,
+            "repository": _REPO,
+            "sender": {"login": "alice"},
+            "pull_request": {"number": 5, "title": None},
+        }
+    )
+    assert "(untitled)" in pr_plain
+    assert "None" not in pr_plain
+
+    [(comment_plain, comment_html)] = format_gitea(
+        {
+            "action": "created",
+            "repository": _REPO,
+            "sender": {"login": "alice"},
+            "issue": {"number": 5, "title": None},
+            "comment": {"body": None, "user": {"login": "alice"}},
+        }
+    )
+    assert "(untitled)" in comment_plain
+    assert "None" not in comment_plain
+    assert "None" not in comment_html
