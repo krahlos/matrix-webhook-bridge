@@ -254,7 +254,7 @@ def test_format_gitea_escapes_html_and_rejects_non_http_urls():
 
 
 def test_format_gitea_handles_explicit_null_and_bool_fields():
-    [(push_plain, _)] = format_gitea(
+    [(push_plain, push_html)] = format_gitea(
         {
             "ref": None,
             "after": None,
@@ -268,18 +268,23 @@ def test_format_gitea_handles_explicit_null_and_bool_fields():
     assert "- (no message)" in push_plain
     assert "None" not in push_plain
     assert "True" not in push_plain
+    assert "None" not in push_html
+    assert "True" not in push_html
 
-    [(pr_plain, _)] = format_gitea(
+    [(pr_plain, pr_html)] = format_gitea(
         {
             "action": "opened",
-            "number": 5,
+            "number": None,
             "repository": _REPO,
             "sender": {"login": "alice"},
-            "pull_request": {"number": 5, "title": None},
+            "pull_request": {"number": None, "title": None},
         }
     )
-    assert "(untitled)" in pr_plain
+    assert "] PR opened by alice: (untitled)" in pr_plain
+    assert "PR PR" not in pr_plain
+    assert "PR PR" not in pr_html
     assert "None" not in pr_plain
+    assert "None" not in pr_html
 
     [(comment_plain, comment_html)] = format_gitea(
         {
@@ -293,3 +298,76 @@ def test_format_gitea_handles_explicit_null_and_bool_fields():
     assert "(untitled)" in comment_plain
     assert "None" not in comment_plain
     assert "None" not in comment_html
+
+    [(rel_plain, rel_html)] = format_gitea(
+        {
+            "action": None,
+            "repository": _REPO,
+            "sender": {"login": "alice"},
+            "release": {"tag_name": None, "name": None, "body": None},
+        }
+    )
+    assert "Release (untitled) published by alice" in rel_plain
+    assert "None" not in rel_plain
+    assert "None" not in rel_html
+
+
+def test_format_issue_comment_edited_and_deleted_uses_sender():
+    base = {
+        "repository": _REPO,
+        "sender": {"login": "moderator"},
+        "issue": {
+            "number": 7,
+            "title": "Crash on empty config",
+            "html_url": "https://git.example.org/acme/webapp/issues/7",
+        },
+        "comment": {
+            "body": "Original text",
+            "html_url": "https://git.example.org/acme/webapp/issues/7#issuecomment-99",
+            "user": {"login": "frank"},
+        },
+    }
+
+    [(edited_plain, edited_html)] = format_gitea({**base, "action": "edited"})
+    assert "moderator edited a comment on Issue #7: Crash on empty config" in edited_plain
+    assert "Original text" in edited_plain
+    assert "moderator edited a comment on" in edited_html
+
+    [(deleted_plain, deleted_html)] = format_gitea({**base, "action": "deleted"})
+    assert deleted_plain == (
+        "💬 [acme/webapp] moderator deleted a comment on Issue #7: Crash on empty config"
+    )
+    assert "Original text" not in deleted_plain
+    assert "Original text" not in deleted_html
+
+
+def test_format_push_tag_deletion_and_single_commit_link_fallback():
+    [(tag_plain, tag_html)] = format_gitea(
+        {
+            "ref": "refs/tags/v1.0.0",
+            "before": "1" * 64,
+            "after": "0" * 64,
+            "commits": [],
+            "repository": _REPO,
+            "sender": {"login": "carol"},
+        }
+    )
+    assert tag_plain == "🗑️ [acme/webapp] carol deleted tag v1.0.0"
+    assert "deleted tag <code>v1.0.0</code>" in tag_html
+
+    [(single_plain, single_html)] = format_gitea(
+        {
+            "ref": "refs/tags/v1.0.1",
+            "repository": _REPO,
+            "pusher": {"login": "alice"},
+            "commits": [
+                {
+                    "id": "11111112222222",
+                    "message": "chore: tag v1.0.1",
+                    "url": "https://git.example.org/acme/webapp/commit/1111111",
+                }
+            ],
+        }
+    )
+    assert "alice pushed 1 commit to v1.0.1" in single_plain
+    assert 'href="https://git.example.org/acme/webapp/commit/1111111">1 commit</a>' in single_html

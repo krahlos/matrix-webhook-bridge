@@ -8,7 +8,7 @@ from typing import Any
 
 _MAX_COMMITS = 5
 _MAX_SNIPPET_LEN = 200
-_ZERO_SHA = "0" * 40
+_ZERO_SHAS = {"0" * 40, "0" * 64}
 
 
 def _first_line(text: str, max_len: int = _MAX_SNIPPET_LEN) -> str:
@@ -75,7 +75,7 @@ def _format_push(data: dict[str, Any], repo: str, repo_url: str) -> tuple[str, s
     if not compare_url and len(commits) == 1 and isinstance(commits[0], dict):
         compare_url = _safe_url(commits[0].get("url"))
 
-    if after == _ZERO_SHA and not commits:
+    if after in _ZERO_SHAS and not commits:
         plain = f"🗑️ [{repo}] {actor} deleted {ref_kind} {ref_name}"
         html = (
             f"🗑️ <b>[{_html_link(repo_url, repo)}]</b> {escape(actor)} "
@@ -131,7 +131,7 @@ def _format_pull_request(data: dict[str, Any], repo: str, repo_url: str) -> tupl
     icon, color = icon_map.get(action, ("🔀", "#3498db"))
 
     number = data.get("number") or pr.get("number")
-    num_label = f"#{number}" if number is not None else "PR"
+    ref_text = f"PR #{number}" if number is not None else "PR"
     title = _first_line(str(pr.get("title") or "")) or "(untitled)"
     pr_url = _safe_url(pr.get("html_url") or pr.get("url"))
     actor = _user_name(data.get("sender")) or _user_name(pr.get("user")) or "someone"
@@ -145,10 +145,10 @@ def _format_pull_request(data: dict[str, Any], repo: str, repo_url: str) -> tupl
         else ""
     )
 
-    plain = f"{icon} [{repo}] PR {num_label} {action} by {actor}: {title}{branch_plain}"
+    plain = f"{icon} [{repo}] {ref_text} {action} by {actor}: {title}{branch_plain}"
     html = (
         f'<b><font color="{color}">{icon} [{_html_link(repo_url, repo)}]</font></b> '
-        f"PR {_html_link(pr_url, num_label)} {escape(action)} by {escape(actor)}: "
+        f"{_html_link(pr_url, ref_text)} {escape(action)} by {escape(actor)}: "
         f"<b>{escape(title)}</b>{branch_html}"
     )
     return plain, html
@@ -167,15 +167,26 @@ def _format_issue(data: dict[str, Any], repo: str, repo_url: str) -> tuple[str, 
     if isinstance(comment, dict):
         is_pr = bool(issue.get("pull_request") or data.get("is_pull"))
         kind = "PR" if is_pr else "Issue"
-        c_actor = _user_name(comment.get("user")) or actor
+        c_actor = (
+            _user_name(data.get("sender"))
+            or _user_name(comment.get("user"))
+            or _user_name(issue.get("user"))
+            or "someone"
+        )
         c_url = _safe_url(comment.get("html_url") or comment.get("url")) or issue_url
-        snippet = _first_line(str(comment.get("body") or ""))
+        comment_action = str(data.get("action") or "created")
+        verb = {
+            "created": "commented on",
+            "edited": "edited a comment on",
+            "deleted": "deleted a comment on",
+        }.get(comment_action, f"{comment_action} comment on")
+        snippet = "" if comment_action == "deleted" else _first_line(str(comment.get("body") or ""))
         ref_text = f"{kind} {num_label}".strip()
-        plain = f"💬 [{repo}] {c_actor} commented on {ref_text}: {title}"
+        plain = f"💬 [{repo}] {c_actor} {verb} {ref_text}: {title}"
         if snippet:
             plain += f"\n{snippet}"
         html = (
-            f"💬 <b>[{_html_link(repo_url, repo)}]</b> {escape(c_actor)} commented on "
+            f"💬 <b>[{_html_link(repo_url, repo)}]</b> {escape(c_actor)} {escape(verb)} "
             f"{_html_link(c_url, ref_text)}: <b>{escape(title)}</b>"
         )
         if snippet:
