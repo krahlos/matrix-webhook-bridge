@@ -4,7 +4,8 @@ name: "Pull Request Size Labeler"
 run-name: "Size · PR #${{ github.event.pull_request.number }} · ${{ github.event.pull_request.title }}"
 
 on:
-  pull_request:
+  # Fork PRs only get a write token with this trigger. Never check out or run PR code here.
+  pull_request_target:
 
 jobs:
   pull-request-size:
