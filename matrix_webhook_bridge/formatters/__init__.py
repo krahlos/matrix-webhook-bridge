@@ -3,6 +3,7 @@ from typing import Protocol
 
 from .alertmanager import format_alertmanager
 from .diun import format_diun
+from .gitea import format_gitea
 from .grafana import format_grafana
 
 
@@ -20,5 +21,7 @@ def format_generic(data: dict) -> list[tuple[str, str]]:
 SERVICES: dict[str, Formatter] = {
     "alertmanager": format_alertmanager,
     "diun": format_diun,
+    "forgejo": format_gitea,
+    "gitea": format_gitea,
     "grafana": format_grafana,
 }
