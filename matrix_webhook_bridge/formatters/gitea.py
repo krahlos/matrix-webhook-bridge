@@ -50,6 +50,26 @@ def _repo_info(data: dict[str, Any]) -> tuple[str, str]:
     return str(name), url
 
 
+def _format_ref_change(
+    repo: str, repo_url: str, actor: str, verb: str, ref_kind: str, ref_name: str
+) -> tuple[str, str]:
+    icon = "🗑️" if verb == "deleted" else "🌱"
+    plain = f"{icon} [{repo}] {actor} {verb} {ref_kind} {ref_name}"
+    html = (
+        f"{icon} <b>[{_html_link(repo_url, repo)}]</b> {escape(actor)} "
+        f"{verb} {escape(ref_kind)} <code>{escape(ref_name)}</code>"
+    )
+    return plain, html
+
+
+def _format_create_delete(data: dict[str, Any], repo: str, repo_url: str) -> tuple[str, str]:
+    # The two payloads carry no action; only the delete event has a pusher_type.
+    verb = "deleted" if "pusher_type" in data else "created"
+    actor = _user_name(data.get("sender")) or "someone"
+    ref_kind = str(data.get("ref_type") or "ref")
+    return _format_ref_change(repo, repo_url, actor, verb, ref_kind, str(data.get("ref") or "?"))
+
+
 def _format_push(data: dict[str, Any], repo: str, repo_url: str) -> tuple[str, str]:
     raw_ref = str(data.get("ref") or "")
     if raw_ref.startswith("refs/heads/"):
@@ -76,12 +96,10 @@ def _format_push(data: dict[str, Any], repo: str, repo_url: str) -> tuple[str, s
         compare_url = _safe_url(commits[0].get("url"))
 
     if after in _ZERO_SHAS and not commits:
-        plain = f"🗑️ [{repo}] {actor} deleted {ref_kind} {ref_name}"
-        html = (
-            f"🗑️ <b>[{_html_link(repo_url, repo)}]</b> {escape(actor)} "
-            f"deleted {ref_kind} <code>{escape(ref_name)}</code>"
-        )
-        return plain, html
+        return _format_ref_change(repo, repo_url, actor, "deleted", ref_kind, ref_name)
+    # Tag pushes never list commits, so a commit count would always read "0 commits".
+    if str(data.get("before") or "") in _ZERO_SHAS and not commits:
+        return _format_ref_change(repo, repo_url, actor, "created", ref_kind, ref_name)
 
     commit_word = "commit" if total_commits == 1 else "commits"
     plain_lines = [f"🔨 [{repo}] {actor} pushed {total_commits} {commit_word} to {ref_name}"]
@@ -244,6 +262,9 @@ def format_gitea(data: dict[str, Any]) -> list[tuple[str, str]]:
     """Format a Gitea or Forgejo webhook payload to a Matrix message."""
     repo, repo_url = _repo_info(data)
 
+    # Comments on a PR carry both `issue` and `pull_request`, so check for them first.
+    if isinstance(data.get("issue"), dict) and isinstance(data.get("comment"), dict):
+        return [_format_issue(data, repo, repo_url)]
     if isinstance(data.get("pull_request"), dict):
         return [_format_pull_request(data, repo, repo_url)]
     if isinstance(data.get("issue"), dict):
@@ -254,6 +275,8 @@ def format_gitea(data: dict[str, Any]) -> list[tuple[str, str]]:
         "commits" in data or "head_commit" in data or "before" in data or "after" in data
     ):
         return [_format_push(data, repo, repo_url)]
+    if "ref" in data and "ref_type" in data:
+        return [_format_create_delete(data, repo, repo_url)]
 
     actor = _user_name(data.get("sender")) or _user_name(data.get("pusher"))
     action = str(data.get("action") or "").strip()

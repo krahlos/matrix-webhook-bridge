@@ -371,3 +371,63 @@ def test_format_push_tag_deletion_and_single_commit_link_fallback():
     )
     assert "alice pushed 1 commit to v1.0.1" in single_plain
     assert 'href="https://git.example.org/acme/webapp/commit/1111111">1 commit</a>' in single_html
+
+
+def test_format_pr_comment_with_pull_request_field():
+    payload = {
+        "action": "created",
+        "repository": _REPO,
+        "sender": {"login": "frank"},
+        "is_pull": True,
+        "issue": {"number": 42, "title": "Add Forgejo support"},
+        "pull_request": {"number": 42, "title": "Add Forgejo support"},
+        "comment": {
+            "body": "Nice work",
+            "html_url": "https://git.example.org/acme/webapp/pulls/42#issuecomment-5",
+        },
+    }
+
+    [(plain, html)] = format_gitea(payload)
+
+    assert plain == "💬 [acme/webapp] frank commented on PR #42: Add Forgejo support\nNice work"
+    assert 'href="https://git.example.org/acme/webapp/pulls/42#issuecomment-5"' in html
+
+
+def test_format_create_and_delete_events():
+    created = {
+        "sha": "1" * 40,
+        "ref": "feat/<x>",
+        "ref_type": "branch",
+        "repository": _REPO,
+        "sender": {"login": "carol"},
+    }
+    [(plain, html)] = format_gitea(created)
+    assert plain == "🌱 [acme/webapp] carol created branch feat/<x>"
+    assert "created branch <code>feat/&lt;x&gt;</code>" in html
+
+    deleted = {
+        "ref": "v1.0.0",
+        "ref_type": "tag",
+        "pusher_type": "user",
+        "repository": _REPO,
+        "sender": {"login": "carol"},
+    }
+    [(plain, _)] = format_gitea(deleted)
+    assert plain == "🗑️ [acme/webapp] carol deleted tag v1.0.0"
+
+
+def test_format_push_new_tag_has_no_commit_count():
+    [(plain, html)] = format_gitea(
+        {
+            "ref": "refs/tags/v1.0.0",
+            "before": "0" * 40,
+            "after": "1" * 40,
+            "commits": [],
+            "total_commits": 0,
+            "head_commit": None,
+            "repository": _REPO,
+            "pusher": {"login": "alice"},
+        }
+    )
+    assert plain == "🌱 [acme/webapp] alice created tag v1.0.0"
+    assert "created tag <code>v1.0.0</code>" in html
